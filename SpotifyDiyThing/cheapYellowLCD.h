@@ -28,11 +28,24 @@ const char *ALBUM_ART = "/album.jpg";
 // This next function will be called during decoding of the jpeg file to
 // render each block to the Matrix.  If you use a different display
 // you will need to adapt this function to suit.
+unsigned long lastJPEGDrawMs = 0;
+
 int JPEGDraw(JPEGDRAW *pDraw)
 {
   // Stop further decoding as image is running off bottom of screen
   if (pDraw->y >= tft.height())
     return 0;
+
+  // Surface stalls between decoded blocks (slow flash reads, progressive scans)
+  unsigned long now = millis();
+  if (lastJPEGDrawMs != 0 && now - lastJPEGDrawMs > 100)
+  {
+    Serial.print("JPEG draw gap: ");
+    Serial.print(now - lastJPEGDrawMs);
+    Serial.print(" ms before y=");
+    Serial.println(pDraw->y);
+  }
+  lastJPEGDrawMs = now;
 
   tft.pushImage(pDraw->x, pDraw->y, pDraw->iWidth, pDraw->iHeight, pDraw->pPixels);
   return 1;
@@ -160,11 +173,20 @@ public:
 
   boolean processImageInfo(CurrentlyPlaying currentlyPlaying)
   {
-    SpotifyImage currentlyPlayingMedImage = currentlyPlaying.albumImages[currentlyPlaying.numImages - 2];
+    int imageIndex = currentlyPlaying.numImages >= 2 ? currentlyPlaying.numImages - 2 : 0;
+    SpotifyImage currentlyPlayingMedImage = currentlyPlaying.albumImages[imageIndex];
     if (!albumDisplayed || !isSameAlbum(currentlyPlayingMedImage.url))
     {
       // We have a differenent album than we currently have displayed
       albumDisplayed = false;
+      Serial.print("album art: ");
+      Serial.print(currentlyPlayingMedImage.width);
+      Serial.print("x");
+      Serial.print(currentlyPlayingMedImage.height);
+      Serial.print(" numImages=");
+      Serial.print(currentlyPlaying.numImages);
+      Serial.print(" urlLen=");
+      Serial.println(strlen(currentlyPlayingMedImage.url));
       setImageHeight(currentlyPlayingMedImage.height / 2); // medium image is 300, we are going to scale it to half
       setImageWidth(currentlyPlayingMedImage.width / 2);
       setAlbumArtUrl(currentlyPlayingMedImage.url);
@@ -264,10 +286,20 @@ private:
       return -1;
     }
 
+    unsigned long downloadStart = millis();
     bool gotImage = spotify_display->getImage(albumArtUrl, &f);
+    unsigned long downloadMs = millis() - downloadStart;
 
     // Make sure to close the file!
     f.close();
+
+    Serial.print("image download: ");
+    Serial.print(gotImage ? "ok" : "FAILED");
+    Serial.print(" in ");
+    Serial.print(downloadMs);
+    Serial.print(" ms, ");
+    Serial.print(f.size());
+    Serial.println(" bytes");
 
     if (gotImage)
     {
@@ -282,7 +314,7 @@ private:
   int drawImagefromFile(const char *imageFileUri)
   {
     unsigned long lTime = millis();
-    lTime = millis();
+    lastJPEGDrawMs = 0;
     jpeg.open((const char *)imageFileUri, myOpen, myClose, myRead, mySeek, JPEGDraw);
     jpeg.setPixelType(1);
     int imagePosition = screenCenterX - (imageWidth / 2);
