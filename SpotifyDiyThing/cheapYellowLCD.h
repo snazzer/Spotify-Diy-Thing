@@ -289,6 +289,7 @@ private:
     unsigned long downloadStart = millis();
     bool gotImage = spotify_display->getImage(albumArtUrl, &f);
     unsigned long downloadMs = millis() - downloadStart;
+    size_t imageBytes = f.size();
 
     // Make sure to close the file!
     f.close();
@@ -298,7 +299,7 @@ private:
     Serial.print(" in ");
     Serial.print(downloadMs);
     Serial.print(" ms, ");
-    Serial.print(f.size());
+    Serial.print(imageBytes);
     Serial.println(" bytes");
 
     if (gotImage)
