@@ -178,10 +178,35 @@ public:
       {
         spotify_display->nextTrack();
       }
+      else if (pausePlayStatus)
+      {
+        // Tapping the album art toggles playback and shows a play button while
+        // paused. Update the overlay immediately; the next poll confirms it.
+        bool startPlaying = !playbackIsPlaying;
+        if (startPlaying)
+        {
+          spotify_display->play();
+        }
+        else
+        {
+          spotify_display->pause();
+          songStartMillis = 0;
+        }
+        setPlaybackState(startPlaying);
+      }
       drawTouchButtons(false, false);
       requestDueTime = 0;                                               // Some button has been pressed and acted on, it surely impacts the status so force a refresh
       touchScreenCoolDownTime = millis() + touchScreenCoolDownInterval; // Cool the touch off
     }
+  }
+
+  void setPlaybackState(bool playing)
+  {
+    if (playing == playbackIsPlaying)
+      return;
+
+    playbackIsPlaying = playing;
+    drawPlaybackOverlay();
   }
 
   // Image Related
@@ -224,6 +249,9 @@ public:
     if (imageStatus == 1)
     {
       albumDisplayed = true;
+      // Keep the overlay visible if the new track started while paused.
+      if (!playbackIsPlaying)
+        drawPlaybackOverlay();
       return imageStatus;
     }
 
@@ -285,6 +313,41 @@ private:
   unsigned long touchScreenCoolDownInterval = 200; // How long after a touch press do we accept another (0.2 seconds). There is also an APi request inbetween
   unsigned long touchScreenCoolDownTime;           // time when cool down has expired
 
+  bool playbackIsPlaying = true;    // last known playback state
+  bool playOverlayVisible = false;  // play button currently drawn over the art
+  uint8_t *currentImageData = NULL; // retained JPEG buffer, used to repaint after the overlay is removed
+  size_t currentImageSize = 0;
+
+  // Draws a play button over the album art while paused, and repaints the art
+  // underneath it when playback resumes.
+  void drawPlaybackOverlay()
+  {
+    if (!albumDisplayed)
+      return;
+
+    int centerX = screenCenterX;
+    int centerY = imageHeight / 2;
+
+    if (playbackIsPlaying)
+    {
+      if (!playOverlayVisible)
+        return;
+
+      if (currentImageData != NULL)
+        drawImageFromRam(currentImageData, currentImageSize);
+      else
+        drawImagefromFile(ALBUM_ART);
+      playOverlayVisible = false;
+      return;
+    }
+
+    tft.fillCircle(centerX, centerY, 28, TFT_BLACK);
+    tft.drawCircle(centerX, centerY, 28, TFT_WHITE);
+    tft.fillTriangle(centerX - 9, centerY - 14, centerX - 9, centerY + 14,
+                     centerX + 15, centerY, TFT_WHITE);
+    playOverlayVisible = true;
+  }
+
   int displayImageUsingFile(char *albumArtUrl)
   {
     unsigned long downloadStart = millis();
@@ -300,7 +363,20 @@ private:
       Serial.printf("image download: ok in %lu ms, %u bytes (ram)\n",
                     downloadMs, (unsigned)downloadedBytes);
       int status = drawImageFromRam(imageData, downloadedBytes);
-      free(imageData);
+
+      if (status == 1)
+      {
+        if (currentImageData != NULL)
+          free(currentImageData);
+        currentImageData = imageData;
+        currentImageSize = downloadedBytes;
+        playOverlayVisible = false;
+      }
+      else
+      {
+        free(imageData);
+      }
+
       return status;
     }
 
@@ -321,6 +397,15 @@ private:
     if (gotImage)
     {
       albumArtFileSize = downloadedBytes;
+      // The file path does not keep a RAM copy, so drop the previous one to
+      // make sure a later repaint reads this image instead.
+      if (currentImageData != NULL)
+      {
+        free(currentImageData);
+        currentImageData = NULL;
+        currentImageSize = 0;
+      }
+      playOverlayVisible = false;
     }
 
     Serial.printf("image download: %s in %lu ms, %u bytes (file)\n",

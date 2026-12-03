@@ -13,6 +13,7 @@
 
 bool previousTrackStatus = false;
 bool nextTrackStatus = false;
+bool pausePlayStatus = false;
 
 //SPIClass mySpi = SPIClass(HSPI);
 //
@@ -32,6 +33,7 @@ void touchSetup(SpotifyArduino *spotifyObj) {
 bool handleTouched() {
   previousTrackStatus = false;
   nextTrackStatus = false;
+  pausePlayStatus = false;
   //if (ts.tirqTouched() && ts.touched()) {
   if (ts.touched()) {
     CYD28_TS_Point p = ts.getPointScaled();
@@ -43,13 +45,17 @@ bool handleTouched() {
     Serial.print(p.y);
     delay(30);
     Serial.println();
-    if (p.x < 120) {
+    if (p.x < 80) {
       previousTrackStatus = true;
       //spotify_touch->previousTrack();
       return true;
-    } else if (p.x > 200) {
+    } else if (p.x > 240) {
       nextTrackStatus = true;
       //spotify_touch->nextTrack();
+      return true;
+    } else if (p.y < 150) {
+      // Tapping the album art toggles playback.
+      pausePlayStatus = true;
       return true;
     }
   }
