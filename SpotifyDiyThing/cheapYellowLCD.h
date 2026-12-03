@@ -180,9 +180,11 @@ public:
       }
       else if (pausePlayStatus)
       {
-        // Tapping the album art toggles playback and shows a play button while
-        // paused. Update the overlay immediately; the next poll confirms it.
         bool startPlaying = !playbackIsPlaying;
+        // Give the same instant visual feedback the prev/next buttons get:
+        // their green circle is drawn before the blocking API call, so draw
+        // the play overlay (or remove it) before calling Spotify too.
+        setPlaybackState(startPlaying);
         if (startPlaying)
         {
           spotify_display->play();
@@ -192,7 +194,6 @@ public:
           spotify_display->pause();
           songStartMillis = 0;
         }
-        setPlaybackState(startPlaying);
       }
       drawTouchButtons(false, false);
       requestDueTime = 0;                                               // Some button has been pressed and acted on, it surely impacts the status so force a refresh
