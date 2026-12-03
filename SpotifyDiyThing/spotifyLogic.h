@@ -80,6 +80,7 @@ void handleCurrentlyPlaying(CurrentlyPlaying currentlyPlaying)
 
     albumArtChanged = sp_Display->processImageInfo(currentlyPlaying);
 
+    sp_Display->setPlaybackState(currentlyPlaying.isPlaying);
     sp_Display->displayTrackProgress(currentlyPlaying.progressMs, currentlyPlaying.durationMs);
 
     if (currentlyPlaying.isPlaying)

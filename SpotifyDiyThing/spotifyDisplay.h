@@ -19,6 +19,9 @@ class SpotifyDisplay {
     virtual boolean processImageInfo (CurrentlyPlaying currentlyPlaying)=0;
     virtual int displayImage() = 0;
 
+    // Playback state, used to draw the play/pause overlay on the album art.
+    virtual void setPlaybackState(bool playing) = 0;
+
     //NFC tag messages
     virtual void markDisplayAsTagRead() = 0;
     virtual void markDisplayAsTagWritten() = 0;

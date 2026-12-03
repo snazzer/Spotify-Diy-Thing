@@ -162,6 +162,10 @@ class MatrixDisplay: public SpotifyDisplay {
       return imageStatus;
     }
 
+    void setPlaybackState(bool playing) {
+      // The matrix has no touch input, so there is no overlay to draw.
+    }
+
 
 
     //NFC tag messages
