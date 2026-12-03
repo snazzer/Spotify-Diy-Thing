@@ -176,6 +176,11 @@ void setup()
   spotifySetup(spotifyDisplay, clientId, clientSecret);
 
 #if defined YELLOW_DISPLAY
+  // Pay the album art TLS handshake now, while the screen is still booting.
+  AlbumArt::warmup();
+#endif
+
+#if defined YELLOW_DISPLAY
 
   pinMode(0, INPUT); // has an internal pullup
   bool forceRefreshToken = digitalRead(0) == LOW;
@@ -231,4 +236,8 @@ void loop()
   updateCurrentlyPlaying(forceUpdate);
 
   updateProgressBar();
+
+#if defined YELLOW_DISPLAY
+  AlbumArt::loop();
+#endif
 }

@@ -14,6 +14,8 @@
 // Can be installed from the library manager (Search for "JPEGDEC")
 // https://github.com/bitbank2/JPEGDEC
 
+#include "albumArt.h"
+
 // -------------------------------
 // Putting this stuff outside the class because
 // I can't easily pass member functions in as callbacks for jpegdec
@@ -52,11 +54,29 @@ int JPEGDraw(JPEGDRAW *pDraw)
 }
 
 fs::File myfile;
+// Exact byte count of the JPEG most recently written to ALBUM_ART. SPIFFS can
+// report a stale file size right after rewrites, which made JPEGDEC read past
+// the end of the new image and fail.
+size_t albumArtFileSize = 0;
 
 void *myOpen(const char *filename, int32_t *size)
 {
   myfile = SPIFFS.open(filename);
-  *size = myfile.size();
+  if (!myfile)
+  {
+    *size = 0;
+    return NULL;
+  }
+  if (albumArtFileSize > 0)
+  {
+    *size = albumArtFileSize;
+  }
+  else
+  {
+    myfile.seek(0, fs::SeekEnd);
+    *size = myfile.position();
+    myfile.seek(0, fs::SeekSet);
+  }
   return &myfile;
 }
 void myClose(void *handle)
@@ -267,40 +287,44 @@ private:
 
   int displayImageUsingFile(char *albumArtUrl)
   {
+    unsigned long downloadStart = millis();
+    unsigned long connectMs = 0;
+    size_t downloadedBytes = 0;
+    uint8_t *imageData = NULL;
 
-    // In this example I reuse the same filename
-    // over and over, maybe saving the art using
-    // the album URI as the name would be better
-    // as you could save having to download them each
-    // time, but this seems to work fine.
-    if (SPIFFS.exists(ALBUM_ART) == true)
+    bool gotImage = AlbumArt::downloadToRam(albumArtUrl, &imageData, downloadedBytes, connectMs);
+    unsigned long downloadMs = millis() - downloadStart;
+
+    if (gotImage)
     {
-      Serial.println("Removing existing image");
-      SPIFFS.remove(ALBUM_ART);
+      Serial.printf("image download: ok in %lu ms, %u bytes (ram)\n",
+                    downloadMs, (unsigned)downloadedBytes);
+      int status = drawImageFromRam(imageData, downloadedBytes);
+      free(imageData);
+      return status;
     }
 
-    fs::File f = SPIFFS.open(ALBUM_ART, "w+");
+    // Fall back to SPIFFS if the image could not be held in memory.
+    Serial.printf("image download: RAM failed after %lu ms, using file\n", downloadMs);
+    fs::File f = SPIFFS.open(ALBUM_ART, "w");
     if (!f)
     {
       Serial.println("file open failed");
       return -1;
     }
 
-    unsigned long downloadStart = millis();
-    bool gotImage = spotify_display->getImage(albumArtUrl, &f);
-    unsigned long downloadMs = millis() - downloadStart;
-    size_t imageBytes = f.size();
-
-    // Make sure to close the file!
+    downloadStart = millis();
+    gotImage = AlbumArt::download(albumArtUrl, f, connectMs, downloadedBytes);
+    downloadMs = millis() - downloadStart;
     f.close();
 
-    Serial.print("image download: ");
-    Serial.print(gotImage ? "ok" : "FAILED");
-    Serial.print(" in ");
-    Serial.print(downloadMs);
-    Serial.print(" ms, ");
-    Serial.print(imageBytes);
-    Serial.println(" bytes");
+    if (gotImage)
+    {
+      albumArtFileSize = downloadedBytes;
+    }
+
+    Serial.printf("image download: %s in %lu ms, %u bytes (file)\n",
+                  gotImage ? "ok" : "FAILED", downloadMs, (unsigned)downloadedBytes);
 
     if (gotImage)
     {
@@ -310,6 +334,26 @@ private:
     {
       return -2;
     }
+  }
+
+  int drawImageFromRam(uint8_t *imageData, size_t imageSize)
+  {
+    unsigned long lTime = millis();
+    lastJPEGDrawMs = 0;
+    if (!jpeg.openRAM(imageData, (int)imageSize, JPEGDraw))
+    {
+      Serial.println("jpeg openRAM failed");
+      return 0;
+    }
+    jpeg.setPixelType(1);
+    int imagePosition = screenCenterX - (imageWidth / 2);
+    // decode will return 1 on sucess and 0 on a failure
+    int decodeStatus = jpeg.decode(imagePosition, 0, JPEG_SCALE_HALF);
+    jpeg.close();
+    Serial.print("Time taken to decode and display Image (ms): ");
+    Serial.println(millis() - lTime);
+
+    return decodeStatus;
   }
 
   int drawImagefromFile(const char *imageFileUri)
