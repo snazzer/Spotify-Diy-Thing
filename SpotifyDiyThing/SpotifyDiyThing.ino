@@ -205,6 +205,11 @@ void setup()
 
   spotifyRefreshToken(refreshToken);
 
+#if defined YELLOW_DISPLAY
+  // Pay the album art TLS handshake now, before the first track is polled.
+  AlbumArt::warmup();
+#endif
+
   spotifyDisplay->showDefaultScreen();
 }
 
@@ -231,4 +236,8 @@ void loop()
   updateCurrentlyPlaying(forceUpdate);
 
   updateProgressBar();
+
+#if defined YELLOW_DISPLAY
+  AlbumArt::loop();
+#endif
 }
